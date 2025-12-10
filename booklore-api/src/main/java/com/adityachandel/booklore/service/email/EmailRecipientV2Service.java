@@ -14,7 +14,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 @Service
@@ -42,7 +41,7 @@ public class EmailRecipientV2Service {
     @Transactional
     public EmailRecipientV2 createEmailRecipient(CreateEmailRecipientRequest request) {
         BookLoreUser user = authService.getAuthenticatedUser();
-        boolean isFirstRecipient = repository.count() == 0;
+        boolean isFirstRecipient = repository.countByUserId(user.getId()) == 0;
         if (request.isDefaultRecipient() || isFirstRecipient) {
             repository.updateAllRecipientsToNonDefault(user.getId());
         }
@@ -79,16 +78,16 @@ public class EmailRecipientV2Service {
         BookLoreUser user = authService.getAuthenticatedUser();
         EmailRecipientV2Entity emailRecipientToDelete = repository.findByIdAndUserId(id, user.getId()).orElseThrow(() -> ApiError.EMAIL_RECIPIENT_NOT_FOUND.createException(id));
         boolean isDefaultRecipient = emailRecipientToDelete.isDefaultRecipient();
+        repository.deleteById(id);
+
         if (isDefaultRecipient) {
-            List<EmailRecipientV2Entity> allRecipients = repository.findAll();
-            if (allRecipients.size() > 1) {
-                allRecipients.remove(emailRecipientToDelete);
-                int randomIndex = ThreadLocalRandom.current().nextInt(allRecipients.size());
-                EmailRecipientV2Entity newDefaultRecipient = allRecipients.get(randomIndex);
+            List<EmailRecipientV2Entity> remainingRecipients = repository.findAllByUserId(user.getId());
+            if (!remainingRecipients.isEmpty()) {
+                repository.updateAllRecipientsToNonDefault(user.getId());
+                EmailRecipientV2Entity newDefaultRecipient = remainingRecipients.get(0);
                 newDefaultRecipient.setDefaultRecipient(true);
                 repository.save(newDefaultRecipient);
             }
         }
-        repository.deleteById(id);
     }
 }
