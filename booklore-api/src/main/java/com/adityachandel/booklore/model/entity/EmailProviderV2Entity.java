@@ -9,7 +9,9 @@ import lombok.*;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "email_provider_v2")
+@Table(name = "email_provider_v2", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_email_provider_v2_user_name", columnNames = {"user_id", "name"})
+})
 public class EmailProviderV2Entity {
 
     @Id
@@ -19,7 +21,7 @@ public class EmailProviderV2Entity {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    @Column(name = "name", nullable = false, unique = true)
+    @Column(name = "name", nullable = false)
     private String name;
 
     @Column(name = "host", nullable = false)

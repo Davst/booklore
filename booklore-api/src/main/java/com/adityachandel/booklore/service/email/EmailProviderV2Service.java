@@ -16,7 +16,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 @Service
@@ -99,23 +98,20 @@ public class EmailProviderV2Service {
         repository.findByIdAndUserId(id, user.getId())
                 .orElseThrow(() -> ApiError.EMAIL_PROVIDER_NOT_FOUND.createException(id));
 
-        List<UserEmailProviderPreferenceEntity> preferencesUsingProvider =
-                preferenceRepository.findAll().stream()
-                        .filter(pref -> pref.getDefaultProviderId().equals(id))
-                        .toList();
+        preferenceRepository.findByUserId(user.getId())
+                .filter(pref -> pref.getDefaultProviderId().equals(id))
+                .ifPresent(pref -> {
+                    List<EmailProviderV2Entity> availableProviders = repository.findAllByUserId(user.getId()).stream()
+                            .filter(provider -> !provider.getId().equals(id))
+                            .toList();
 
-        for (UserEmailProviderPreferenceEntity preference : preferencesUsingProvider) {
-            List<EmailProviderV2Entity> availableProviders = getAccessibleProvidersForUser(preference.getUserId());
-            availableProviders.removeIf(p -> p.getId().equals(id));
-
-            if (!availableProviders.isEmpty()) {
-                EmailProviderV2Entity newDefault = availableProviders.get(ThreadLocalRandom.current().nextInt(availableProviders.size()));
-                preference.setDefaultProviderId(newDefault.getId());
-                preferenceRepository.save(preference);
-            } else {
-                preferenceRepository.delete(preference);
-            }
-        }
+                    if (availableProviders.isEmpty()) {
+                        preferenceRepository.deleteByUserId(user.getId());
+                    } else {
+                        pref.setDefaultProviderId(availableProviders.get(0).getId());
+                        preferenceRepository.save(pref);
+                    }
+                });
 
         repository.deleteById(id);
     }
@@ -135,9 +131,4 @@ public class EmailProviderV2Service {
         preferenceRepository.save(preference);
     }
 
-    private List<EmailProviderV2Entity> getAccessibleProvidersForUser(Long userId) {
-        List<EmailProviderV2Entity> providers = repository.findAllByUserId(userId);
-        providers.addAll(repository.findAllBySharedTrueAndAdmin());
-        return providers;
-    }
 }
